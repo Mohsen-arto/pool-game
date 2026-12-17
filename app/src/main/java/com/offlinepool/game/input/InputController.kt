@@ -93,23 +93,26 @@ class InputController(private val world: GameWorld) {
             }
             GameWorld.State.AIMING, GameWorld.State.CHARGING -> {
                 when {
-                    inCircle(l.eyeCx, l.eyeCy, l.eyeR + 8f, x, y) -> world.aimVisible = !world.aimVisible
+                    inCircle(l.eyeCx, l.eyeCy, l.eyeR + 6f * l.u, x, y) -> world.aimVisible = !world.aimVisible
+                    inCircle(l.itemsCx, l.itemsCy, l.itemsR + 10f * l.u, x, y) -> {
+                        // items star: no items in this build — just consume the tap
+                    }
                     inSlider(l, x, y) && sliderPointer == -1 -> {
                         sliderPointer = id
                         world.startCharging()
                         setPower(l, y)
                     }
-                    inCircle(l.btnUpCx, l.btnUpCy, l.ctrlR, x, y) && finePointer == -1 -> {
+                    l.btnUpRect.contains(x, y) && finePointer == -1 -> {
                         finePointer = id
                         fineUpPressed = true
                         nudge(+1)
                     }
-                    inCircle(l.btnDownCx, l.btnDownCy, l.ctrlR, x, y) && finePointer == -1 -> {
+                    l.btnDownRect.contains(x, y) && finePointer == -1 -> {
                         finePointer = id
                         fineDownPressed = true
                         nudge(-1)
                     }
-                    inCircle(l.spinCx, l.spinCy, l.spinR + 10f, x, y) -> world.openSpinPanel()
+                    inCircle(l.spinCx, l.spinCy, l.spinR + 8f * l.u, x, y) -> world.openSpinPanel()
                     aimPointer == -1 -> {
                         aimPointer = id
                         aimTo(l, x, y)

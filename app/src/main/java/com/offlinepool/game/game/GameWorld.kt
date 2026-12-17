@@ -54,7 +54,7 @@ class GameWorld(context: Context, val config: GameConfig) : PhysicsEngine.Events
     var cue: Ball? = null
         private set
 
-    val placePos = Vec2(50f, 150f)
+    val placePos = Vec2(50f, PhysicsEngine.TABLE_H * Layout.CUE_START_FRAC)
     var placeValid = true
         private set
 
@@ -181,7 +181,8 @@ class GameWorld(context: Context, val config: GameConfig) : PhysicsEngine.Events
     private fun enterPlacing() {
         state = State.PLACING
         val c = cue
-        if (c != null && c.onTable) placePos.set(c.pos) else placePos.set(50f, 150f)
+        if (c != null && c.onTable) placePos.set(c.pos)
+        else placePos.set(50f, PhysicsEngine.TABLE_H * Layout.CUE_START_FRAC)
         var guard = 0
         while (!placementFree(placePos) && guard < 30) {
             placePos.y += 6f
@@ -243,7 +244,7 @@ class GameWorld(context: Context, val config: GameConfig) : PhysicsEngine.Events
         b.vel.set(0f, 0f)
         b.sinkAnim = 0f
         b.sideSpin = 0f; b.vertSpin = 0f; b.spinLife = 0f
-        b.pos.set(50f, 55f)
+        b.pos.set(50f, PhysicsEngine.TABLE_H * Layout.RACK_APEX_FRAC)   // foot spot
         var guard = 0
         while (!placementFreeFor(b, b.pos) && guard < 40) {
             b.pos.y += 6f
@@ -302,10 +303,10 @@ class GameWorld(context: Context, val config: GameConfig) : PhysicsEngine.Events
                 if (c.pos.y > 185f) c.pos.y = 145f
                 guard++
             }
-            if (!placementFreeFor(c, c.pos)) c.pos.set(50f, 150f)
+            if (!placementFreeFor(c, c.pos)) c.pos.set(50f, PhysicsEngine.TABLE_H * Layout.CUE_START_FRAC)
         } else {
             c.onTable = true
-            c.pos.set(50f, 150f)
+            c.pos.set(50f, PhysicsEngine.TABLE_H * Layout.CUE_START_FRAC)
         }
         balls.add(c)
     }
@@ -313,7 +314,7 @@ class GameWorld(context: Context, val config: GameConfig) : PhysicsEngine.Events
     private fun rackTriangle(order: IntArray) {
         val gap = PhysicsEngine.BALL_R * 2f + 0.2f
         val apexX = 50f
-        val apexY = 55f
+        val apexY = PhysicsEngine.TABLE_H * Layout.RACK_APEX_FRAC   // 0.25 of felt height
         var i = 0
         for (row in 0..4) {
             for (k in 0..row) {
@@ -329,7 +330,7 @@ class GameWorld(context: Context, val config: GameConfig) : PhysicsEngine.Events
         val gap = PhysicsEngine.BALL_R * 2f + 0.2f
         val rowH = gap * 0.866f
         val apexX = 50f
-        val apexY = 55f
+        val apexY = PhysicsEngine.TABLE_H * Layout.RACK_APEX_FRAC   // 0.25 of felt height
         val rows = intArrayOf(1, 2, 3, 2, 1)
         var i = 0
         for (r in rows.indices) {

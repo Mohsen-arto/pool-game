@@ -307,17 +307,19 @@ class PhysicsEngine(val width: Float, val height: Float) {
     companion object {
         const val TABLE_W = 100f
         const val TABLE_H = 200f
-        const val BALL_R = 5f
 
-        // pocket geometry
-        private const val CORNER_OFF = 5f
-        private const val CORNER_R = 13f
-        private const val SIDE_OFF = 5f
-        private const val SIDE_R = 12f
+        /** Ball radius: Ø = 0.06 × felt width (visual == physics). */
+        const val BALL_R = 3f
+
+        // pocket geometry — capture radius == drawn radius (× felt width /100)
+        private const val CORNER_OFF = 0f    // centred exactly on the felt corner
+        private const val CORNER_R = 7f      // 0.070 W
+        private const val SIDE_OFF = 4f      // centre 0.040 W outside the felt edge
+        private const val SIDE_R = 5f        // 0.050 W
 
         // cushion gaps at pocket mouths
-        private const val GAP_C = 10.5f   // corner mouth half-width
-        private const val GAP_S = 8.5f    // side mouth half-width
+        private const val GAP_C = 9.0f   // corner mouth half-width
+        private const val GAP_S = 7.5f   // side mouth half-width
 
         private const val THROAT = 0.6f   // beyond-edge capture threshold
 

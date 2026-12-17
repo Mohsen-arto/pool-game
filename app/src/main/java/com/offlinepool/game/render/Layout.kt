@@ -3,80 +3,207 @@ package com.offlinepool.game.render
 import android.graphics.RectF
 import com.offlinepool.game.physics.PhysicsEngine
 import com.offlinepool.game.physics.Vec2
+import kotlin.math.min
 
 /**
  * Shared screen-space geometry, used by BOTH the renderer and the input
  * controller so hit areas always match what is drawn.
  *
- * Proportions measured from the Plato reference screenshots (u = W/360):
- *  - tall HUD bar (~100u) with avatars r≈18u, badges, turn pill
- *  - small round controls in a mid-screen right column:
- *    eye r≈14u @ 0.50H, spin ball r≈16u @ 0.56H, fine-aim r≈15u @ 0.72/0.80H
- *  - narrow power slider (17u) on the left, 0.52H → 0.85H
- *  - mini-ball columns (r≈7u, step 22u) in the gutters beside the felt
+ * EVERYTHING on the table screen derives from W = the green felt width,
+ * through the named constants below (reference screen 1080x2400, W = 666).
+ * Set [Companion.DEBUG_LAYOUT] to true to draw red outlines of every zone.
  */
 class Layout(val screenW: Int, val screenH: Int) {
 
-    /** dp-ish unit (design reference width 360dp). */
+    companion object {
+        // -------------------------------------------------- debug
+        /** true → red outlines of all zones (verify no overlaps). */
+        const val DEBUG_LAYOUT = false
+
+        // -------------------------------------------------- table band (× screen height)
+        const val TABLE_TOP_FRAC = 0.232f      // frame top edge (ref: y=557/2400)
+        const val TABLE_BOTTOM_FRAC = 0.850f   // frame bottom edge
+
+        // -------------------------------------------------- felt + frame (× W)
+        const val FELT_W_FRAC = 0.6167f        // W vs screen width (frame = 1.216W)
+        const val FELT_H_MULT = 2.02f          // felt height = 2.02W
+        const val RAIL_SIDE_MULT = 0.108f      // left/right rail thickness
+        const val RAIL_CAP_MULT = 0.092f       // top/bottom rail thickness
+        const val CORNER_PLATE_W = 0.150f      // light-metal plate at each corner
+        const val CORNER_PLATE_H = 0.135f
+
+        // -------------------------------------------------- pockets (× W) — capture == visual
+        const val POCKET_CORNER_R = 0.070f     // centred exactly on the felt corner
+        const val POCKET_SIDE_R = 0.050f
+        const val POCKET_SIDE_OUT = 0.040f     // centre outside the felt edge
+
+        // -------------------------------------------------- head string / rack (× felt height)
+        const val HEAD_STRING_FRAC = 0.75f     // faint line across the felt
+        const val RACK_APEX_FRAC = 0.25f       // apex row (physics world y)
+        const val CUE_START_FRAC = 0.77f       // cue ball start (centre line)
+
+        // -------------------------------------------------- power bar (× screen)
+        const val POWER_X0_FRAC = 0.03f
+        const val POWER_X1_FRAC = 0.09f
+        const val POWER_Y0_FRAC = 0.53f
+        const val POWER_Y1_FRAC = 0.83f
+
+        // -------------------------------------------------- items star (left gutter)
+        const val ITEMS_CY_FRAC = 0.50f
+        const val ITEMS_R_MULT = 0.048f        // × W
+
+        // -------------------------------------------------- right column (× screen / × W)
+        const val COL_CX_FRAC = 0.930f         // column centre x
+        const val EYE_R_MULT = 0.068f          // × W
+        const val EYE_CY_FRAC = 0.50f
+        const val SPIN_R_MULT = 0.080f
+        const val SPIN_CY_FRAC = 0.56f
+        const val AIM_LABEL_CY_FRAC = 0.645f   // «هدف دقیق»
+        const val FINE_Y0_FRAC = 0.68f         // buttons zone top
+        const val FINE_Y1_FRAC = 0.83f         // buttons zone bottom
+        const val FINE_W_MULT = 0.120f         // button width  (80 px @ ref)
+        const val FINE_H_MULT = 0.2327f        // button height (155 px @ ref)
+
+        // -------------------------------------------------- hint (right gutter, above eye)
+        const val HINT_SIZE_MULT = 0.030f      // × W
+        const val HINT_LINE1_CY_FRAC = 0.435f
+        const val HINT_LINE2_CY_FRAC = 0.462f
+        const val HINT_RIGHT_FRAC = 0.985f     // right-align edge
+        const val HINT_MAX_CHARS = 11
+
+        // -------------------------------------------------- mini-ball trays
+        const val MINI_D_MULT = 0.040f         // icon diameter × W
+        const val MINI_STEP_MULT = 0.052f      // vertical pitch × W
+        const val TRAY_TOP_MULT = 0.050f       // first icon below the frame top × W
+
+        // -------------------------------------------------- top bar
+        const val AVATAR_D_MULT = 0.15f        // × W
+        const val AVATAR_CY_FRAC = 0.075f      // × screen height
+        const val P1_X_FRAC = 0.79f            // right (RTL first player)
+        const val P2_X_FRAC = 0.21f
+        const val BADGE_W_MULT = 0.105f
+        const val BADGE_H_MULT = 0.062f
+        const val PILL_W_MULT = 0.42f
+        const val PILL_H_MULT = 0.085f
+        const val MENU_ICON_MULT = 0.15f       // × W, square, top-left
+
+        /** Packs a short Persian hint into ≤2 lines that fit the side gutter. */
+        fun wrapHint(text: String, maxChars: Int = HINT_MAX_CHARS): List<String> {
+            val words = text.split(" ").filter { it.isNotEmpty() }
+            val lines = ArrayList<String>()
+            var cur = ""
+            for (w in words) {
+                val cand = if (cur.isEmpty()) w else "$cur $w"
+                if (cand.length <= maxChars) cur = cand
+                else {
+                    if (cur.isNotEmpty()) lines.add(cur)
+                    cur = w
+                }
+            }
+            if (cur.isNotEmpty()) lines.add(cur)
+            return lines.take(2)
+        }
+    }
+
+    /** dp-ish unit for text sizes (design width 360). */
     val u: Float = screenW / 360f
 
-    val topBarH = 100f * u
-    val railW = screenW * 0.035f
+    // ------------------------------------------------------------- table frame
+    val W: Float = min(
+        screenW * FELT_W_FRAC,
+        (screenH * (TABLE_BOTTOM_FRAC - TABLE_TOP_FRAC)) / (FELT_H_MULT + 2 * RAIL_CAP_MULT),
+    )
+    val railW = RAIL_SIDE_MULT * W          // left/right rails (legacy name)
+    val railCapW = RAIL_CAP_MULT * W        // top/bottom rails
 
-    // felt rect (screen px)
-    var feltW: Float = screenW * 0.68f
-    var feltH: Float = feltW * 2f
-    var feltLeft: Float
-    var feltTop: Float
-    val feltRight: Float get() = feltLeft + feltW
-    val feltBottom: Float get() = feltTop + feltH
-    val feltCx: Float get() = feltLeft + feltW / 2f
+    val feltW = W
+    val feltH = FELT_H_MULT * W
+    val feltLeft = (screenW - W) / 2f
+    val feltRight = feltLeft + feltW
+    val feltCx = feltLeft + feltW / 2f
 
-    /** screen px per table unit (getter: feltW may shrink in init to fit height). */
+    val frameLeft = feltLeft - railW
+    val frameRight = feltRight + railW
+    val frameH = feltH + 2 * railCapW
+    private val bandTop = screenH * TABLE_TOP_FRAC
+    private val bandH = screenH * (TABLE_BOTTOM_FRAC - TABLE_TOP_FRAC)
+    val frameTop = bandTop + (bandH - frameH) / 2f
+    val frameBottom = frameTop + frameH
+    val feltTop = frameTop + railCapW
+    val feltBottom = feltTop + feltH
+
+    /** Dark HUD backdrop ends where the table begins. */
+    val topBarH = bandTop
+
+    /** screen px per table unit. */
     val scale: Float get() = feltW / PhysicsEngine.TABLE_W
 
-    // power slider (left side, mid-screen like Plato)
-    val sliderCx = screenW * 0.075f
-    val sliderW = 17f * u
-    val sliderLeft = sliderCx - sliderW / 2f
-    val sliderRight = sliderCx + sliderW / 2f
-    val sliderTop = screenH * 0.52f
-    val sliderBottom = screenH * 0.85f
+    // ------------------------------------------------------------- controls
+    val sliderCx = screenW * (POWER_X0_FRAC + POWER_X1_FRAC) / 2f
+    val sliderW = screenW * (POWER_X1_FRAC - POWER_X0_FRAC)
+    val sliderLeft = screenW * POWER_X0_FRAC
+    val sliderRight = screenW * POWER_X1_FRAC
+    val sliderTop = screenH * POWER_Y0_FRAC
+    val sliderBottom = screenH * POWER_Y1_FRAC
     val sliderH = sliderBottom - sliderTop
 
-    // right-side controls (small, vertically centred)
-    val ctrlCx = screenW * 0.930f
-    val ctrlR = 15f * u
-    val eyeCx = ctrlCx;      val eyeCy = screenH * 0.495f
-    val eyeR = 14f * u
-    val spinCx = ctrlCx;     val spinCy = screenH * 0.560f
-    val spinR = 16f * u
-    val aimLabelY = screenH * 0.655f
-    val btnUpCx = ctrlCx;    val btnUpCy = screenH * 0.725f
-    val btnDownCx = ctrlCx;  val btnDownCy = screenH * 0.805f
+    val itemsCx = sliderCx
+    val itemsCy = screenH * ITEMS_CY_FRAC
+    val itemsR = ITEMS_R_MULT * W
 
-    // gutter mini-ball columns
-    val miniR = 7f * u
-    val miniStep = 22f * u
-    val leftColX: Float get() = feltLeft - railW - 20f * u
-    val rightColX: Float get() = feltRight + railW + 20f * u
-    val colTopY: Float get() = feltTop + 4f * u
+    val ctrlCx = screenW * COL_CX_FRAC
+    val eyeCx = ctrlCx
+    val eyeCy = screenH * EYE_CY_FRAC
+    val eyeR = EYE_R_MULT * W
+    val spinCx = ctrlCx
+    val spinCy = screenH * SPIN_CY_FRAC
+    val spinR = SPIN_R_MULT * W
+    val aimLabelY = screenH * AIM_LABEL_CY_FRAC
 
-    // small menu (exit) button, top-left inside the HUD bar
-    val menuIcon = RectF(10f * u, topBarH * 0.29f, 10f * u + 42f * u, topBarH * 0.29f + 42f * u)
+    private val fineH = FINE_H_MULT * W
+    private val fineW = FINE_W_MULT * W
+    val btnUpRect = RectF(
+        ctrlCx - fineW / 2f, screenH * FINE_Y0_FRAC,
+        ctrlCx + fineW / 2f, screenH * FINE_Y0_FRAC + fineH,
+    )
+    val btnDownRect = RectF(
+        ctrlCx - fineW / 2f, screenH * FINE_Y1_FRAC - fineH,
+        ctrlCx + fineW / 2f, screenH * FINE_Y1_FRAC,
+    )
+    val btnUpCx = btnUpRect.centerX()
+    val btnUpCy = btnUpRect.centerY()
+    val btnDownCx = btnDownRect.centerX()
+    val btnDownCy = btnDownRect.centerY()
 
-    // HUD (versus) top bar — Plato-like proportions
-    val avatarR = 18f * u
-    val p1AvatarX = screenW * 0.79f
-    val p2AvatarX = screenW * 0.21f
-    val avatarCy = topBarH * 0.56f
-    val badgeW = 30f * u
-    val badgeH = 19f * u
-    val turnPillW = 106f * u
-    val turnPillH = 21f * u
-    val turnPillY = topBarH * 0.885f
+    val hintSize = HINT_SIZE_MULT * W
+    val hintLine1Y = screenH * HINT_LINE1_CY_FRAC
+    val hintLine2Y = screenH * HINT_LINE2_CY_FRAC
+    val hintRightX = screenW * HINT_RIGHT_FRAC
 
-    // game-over overlay
+    // ------------------------------------------------------------- trays
+    val miniR = MINI_D_MULT * W / 2f
+    val miniStep = MINI_STEP_MULT * W
+    val colTopY = frameTop + TRAY_TOP_MULT * W
+    val leftColX = frameLeft / 2f
+    val rightColX = screenW - (screenW - frameRight) / 2f
+
+    // ------------------------------------------------------------- HUD
+    val avatarR = AVATAR_D_MULT * W / 2f
+    val p1AvatarX = screenW * P1_X_FRAC
+    val p2AvatarX = screenW * P2_X_FRAC
+    val avatarCy = screenH * AVATAR_CY_FRAC
+    val badgeW = BADGE_W_MULT * W
+    val badgeH = BADGE_H_MULT * W
+    val turnPillW = PILL_W_MULT * W
+    val turnPillH = PILL_H_MULT * W
+    val turnPillY = avatarCy + avatarR + turnPillH * 0.85f
+
+    val menuIcon = RectF(
+        2f * u, avatarCy - MENU_ICON_MULT * W / 2f,
+        2f * u + MENU_ICON_MULT * W, avatarCy + MENU_ICON_MULT * W / 2f,
+    )
+
+    // ------------------------------------------------------------- overlays
     val panelRect = RectF(
         screenW * 0.10f, screenH * 0.26f,
         screenW * 0.90f, screenH * 0.70f,
@@ -84,7 +211,6 @@ class Layout(val screenW: Int, val screenH: Int) {
     val restartBtn = RectF(screenW * 0.52f, screenH * 0.575f, screenW * 0.86f, screenH * 0.645f)
     val menuBtn = RectF(screenW * 0.14f, screenH * 0.575f, screenW * 0.48f, screenH * 0.645f)
 
-    // spin panel overlay
     val spinPanelRect = RectF(
         screenW * 0.06f, screenH * 0.22f,
         screenW * 0.94f, screenH * 0.78f,
@@ -99,18 +225,7 @@ class Layout(val screenW: Int, val screenH: Int) {
         screenW * 0.70f, spinPanelRect.bottom - 16f * u,
     )
 
-    init {
-        val availH = screenH - topBarH - screenH * 0.045f
-        if (feltH > availH) {
-            feltH = availH
-            feltW = feltH / 2f
-        }
-        feltLeft = (screenW - feltW) / 2f
-        feltTop = topBarH + (availH - feltH) / 2f + screenH * 0.010f
-    }
-
-    // ------------------------------------------------------- conversions
-
+    // ------------------------------------------------------------- conversions
     fun wx(x: Float): Float = feltLeft + x * scale
     fun wy(y: Float): Float = feltTop + y * scale
     fun ss(len: Float): Float = len * scale
@@ -118,28 +233,6 @@ class Layout(val screenW: Int, val screenH: Int) {
     fun toWorld(screenX: Float, screenY: Float): Vec2 =
         Vec2((screenX - feltLeft) / scale, (screenY - feltTop) / scale)
 
-    /** Felt rect padded by the wooden rails. */
-    fun outerRect(): RectF = RectF(
-        feltLeft - railW, feltTop - railW,
-        feltRight + railW, feltBottom + railW,
-    )
-
-    companion object {
-        /** Packs a short Persian hint into ≤3 lines that fit the side gutter. */
-        fun wrapHint(text: String, maxChars: Int = 9): List<String> {
-            val words = text.split(" ").filter { it.isNotEmpty() }
-            val lines = ArrayList<String>()
-            var cur = ""
-            for (w in words) {
-                val cand = if (cur.isEmpty()) w else "$cur $w"
-                if (cand.length <= maxChars) cur = cand
-                else {
-                    if (cur.isNotEmpty()) lines.add(cur)
-                    cur = w
-                }
-            }
-            if (cur.isNotEmpty()) lines.add(cur)
-            return lines
-        }
-    }
+    /** Felt rect padded by the wooden rails (side/cap differ). */
+    fun outerRect(): RectF = RectF(frameLeft, frameTop, frameRight, frameBottom)
 }

@@ -46,6 +46,34 @@ class Renderer {
     private val pocketRingPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF1A120B.toInt() }
     private val holePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF0B0B09.toInt() }
 
+    // light-metal corner plates on the wooden frame
+    private val metalPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFC9CED6.toInt() }
+    private val metalEdgePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE; color = 0xFF8A919C.toInt(); strokeWidth = 2f
+    }
+
+    // items star button (inert in this build)
+    private val itemsBgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x51000000.toInt() }
+    private val starPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFFFD54F.toInt() }
+    private val starPath = Path()
+
+    // rectangular fine-aim buttons (dark, chevron)
+    private val rectBtnPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xF215151B.toInt() }
+    private val rectBtnPressedPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xF13A3A46.toInt() }
+    private val rectBtnStrokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE; color = 0xFF3C3C48.toInt(); strokeWidth = 1.5f
+    }
+    private val chevronPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND
+        color = 0xFFE8E8EE.toInt(); strokeWidth = 4f
+    }
+    private val chevronPath = Path()
+
+    // layout debug overlay
+    private val debugPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE; color = 0xFFFF1744.toInt(); strokeWidth = 2f
+    }
+
     private val ballShadowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x5A000000.toInt() }
     private val ballWhitePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFF7F3E8.toInt() }
     private val numberDiscPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFF7F3E8.toInt() }
@@ -242,18 +270,20 @@ class Renderer {
         drawPopups(c, world, l)
         drawBanner(c, world, l)
         drawToasts(c, world, l)
+        if (Layout.DEBUG_LAYOUT) drawDebugLayout(c, world, l)
         if (world.spinPanelOpen) drawSpinPanel(c, world, l)
         if (world.state == GameWorld.State.GAME_OVER) drawGameOver(c, world, l)
     }
 
     private fun buildShaders(l: Layout) {
         woodPaint.shader = LinearGradient(
-            0f, l.feltTop - l.railW, 0f, l.feltBottom + l.railW,
+            0f, l.frameTop, 0f, l.frameBottom,
             0xFF7A4E28.toInt(), 0xFF3E2410.toInt(), Shader.TileMode.CLAMP,
         )
+        // VERY subtle lighter centre — no visible rings
         feltHiPaint.shader = RadialGradient(
-            l.screenW * 0.5f, l.feltTop + l.feltH * 0.40f, l.feltW * 0.90f,
-            intArrayOf(0x2EFFFFFF, 0x00FFFFFF), null, Shader.TileMode.CLAMP,
+            l.feltCx, l.feltTop + l.feltH * 0.5f, l.feltW * 0.75f,
+            intArrayOf(0x12FFFFFF, 0x00FFFFFF), null, Shader.TileMode.CLAMP,
         )
     }
 
@@ -263,16 +293,33 @@ class Renderer {
         val outer = l.outerRect()
         c.drawRoundRect(outer, l.railW * 0.9f, l.railW * 0.9f, woodPaint)
         c.drawRoundRect(outer, l.railW * 0.9f, l.railW * 0.9f, woodEdgePaint)
+
+        // thin light-metal plate at each frame corner
+        val pw = Layout.CORNER_PLATE_W * l.W
+        val ph = Layout.CORNER_PLATE_H * l.W
+        val corners = arrayOf(
+            l.frameLeft to l.frameTop, l.frameRight - pw to l.frameTop,
+            l.frameLeft to l.frameBottom - ph, l.frameRight - pw to l.frameBottom - ph,
+        )
+        for ((x, y) in corners) {
+            val r = RectF(x, y, x + pw, y + ph)
+            c.drawRoundRect(r, 6f * l.u, 6f * l.u, metalPaint)
+            c.drawRoundRect(r, 6f * l.u, 6f * l.u, metalEdgePaint)
+        }
     }
 
     private fun drawFelt(c: Canvas, l: Layout) {
         val felt = RectF(l.feltLeft, l.feltTop, l.feltRight, l.feltBottom)
         c.drawRect(felt, feltPaint)
         c.drawRect(felt, feltHiPaint)
-        // head string + spots
-        c.drawLine(l.wx(0f), l.wy(150f), l.wx(PhysicsEngine.TABLE_W), l.wy(150f), headLinePaint)
-        c.drawCircle(l.wx(50f), l.wy(55f), l.ss(1.4f), spotPaint)
-        c.drawCircle(l.wx(50f), l.wy(150f), l.ss(1.4f), spotPaint)
+        // head string + foot spot
+        c.drawLine(
+            l.wx(0f), l.wy(PhysicsEngine.TABLE_H * Layout.HEAD_STRING_FRAC),
+            l.wx(PhysicsEngine.TABLE_W), l.wy(PhysicsEngine.TABLE_H * Layout.HEAD_STRING_FRAC),
+            headLinePaint,
+        )
+        c.drawCircle(l.wx(50f), l.wy(PhysicsEngine.TABLE_H * Layout.RACK_APEX_FRAC), l.ss(1.4f), spotPaint)
+        c.drawCircle(l.wx(50f), l.wy(PhysicsEngine.TABLE_H * Layout.HEAD_STRING_FRAC), l.ss(1.4f), spotPaint)
     }
 
     private fun drawSights(c: Canvas, l: Layout) {
@@ -292,12 +339,13 @@ class Renderer {
     }
 
     private fun drawPockets(c: Canvas, world: GameWorld, l: Layout) {
+        // drawn radius == physics capture radius (POCKET_*_R × W)
         for (p in world.physics.pockets) {
             val cx = l.wx(p.x)
             val cy = l.wy(p.y)
             val r = l.ss(p.r)
-            c.drawCircle(cx, cy, r * 1.10f, pocketRingPaint)
-            c.drawCircle(cx, cy, r * 0.92f, holePaint)
+            c.drawCircle(cx, cy, r * 1.07f, pocketRingPaint)
+            c.drawCircle(cx, cy, r * 0.97f, holePaint)
         }
     }
 
@@ -446,11 +494,12 @@ class Renderer {
             c, "جای توپ سفید را انتخاب کنید", l.screenW * 0.5f, l.screenH * 0.925f, hintPaint,
         )
 
-        // magnified cue ball while dragging (Plato-style magnifier)
+        // magnified cue ball while dragging (above the table, clear of pill/banner)
         if (world.ballInHandDrag) {
             val mx = l.screenW * 0.5f
-            val my = l.topBarH + 34f * l.u
             val mr = 24f * l.u
+            val my = (l.frameTop - l.railCapW - 16f * l.u)
+                .coerceAtLeast(l.turnPillY + l.turnPillH / 2f + mr + 6f * l.u)
             c.drawCircle(mx, my, mr, ballWhitePaint)
             c.drawCircle(mx - mr * 0.34f, my - mr * 0.38f, mr * 0.24f, glossPaint)
             c.drawCircle(mx, my, mr, magnifierRingPaint)
@@ -488,16 +537,18 @@ class Renderer {
         val kr = l.sliderW * 0.72f
         c.drawCircle(l.sliderCx, ky, kr, knobPaint)
         c.drawCircle(l.sliderCx, ky, kr, knobBorderPaint)
-        labelPaint.textSize = 10f * l.u
-        drawTextCentered(c, "قدرت", l.sliderCx, l.sliderTop - 13f * l.u, labelPaint)
+        // («قدرت» label omitted: it would overlap the items star at y=50%)
+
+        // ---- items star button (left gutter, inert)
+        drawItemsStar(c, l)
 
         // ---- eye button (right, above the spin ball)
         drawEyeButton(c, world, l)
 
-        // ---- fine aim buttons (right)
-        drawRoundButton(c, l.btnUpCx, l.btnUpCy, l.ctrlR, world.input.fineUpPressed, true, l)
-        drawRoundButton(c, l.btnDownCx, l.btnDownCy, l.ctrlR, world.input.fineDownPressed, false, l)
-        labelPaint.textSize = 10f * l.u
+        // ---- fine aim buttons (dark rounded rectangles with chevrons)
+        drawRectButton(c, l.btnUpRect, world.input.fineUpPressed, true, l)
+        drawRectButton(c, l.btnDownRect, world.input.fineDownPressed, false, l)
+        labelPaint.textSize = Layout.HINT_SIZE_MULT * 1.05f * l.W
         drawTextCentered(c, "هدف دقیق", l.ctrlCx, l.aimLabelY, labelPaint)
 
         // ---- spin pad (right) — opens the spin panel
@@ -515,8 +566,6 @@ class Renderer {
         val dx = world.spin.x * l.spinR * 0.62f
         val dy = -world.spin.y * l.spinR * 0.62f
         c.drawCircle(l.spinCx + dx, l.spinCy + dy, dotR, spinDotPaint)
-        labelPaint.textSize = 10f * l.u
-        drawTextCentered(c, "اسپین", l.spinCx, l.spinCy + l.spinR + 13f * l.u, labelPaint)
 
         // ---- menu icon (top-left)
         c.drawRoundRect(l.menuIcon, 10f * l.u, 10f * l.u, menuBgPaint)
@@ -527,6 +576,24 @@ class Renderer {
             c.drawLine(mx - iw, ly, mx + iw, ly, menuLinesPaint)
             ly += 8f * l.u
         }
+    }
+
+    /** Five-point gold star in a dark disc (no behaviour in this build). */
+    private fun drawItemsStar(c: Canvas, l: Layout) {
+        val cx = l.itemsCx
+        val cy = l.itemsCy
+        val r = l.itemsR
+        c.drawCircle(cx, cy, r, itemsBgPaint)
+        starPath.reset()
+        for (i in 0 until 10) {
+            val ang = Math.PI / 2 * 3 + i * Math.PI / 5
+            val rad = if (i % 2 == 0) r * 0.72f else r * 0.32f
+            val px = cx + rad * kotlin.math.cos(ang).toFloat()
+            val py = cy + rad * kotlin.math.sin(ang).toFloat()
+            if (i == 0) starPath.moveTo(px, py) else starPath.lineTo(px, py)
+        }
+        starPath.close()
+        c.drawPath(starPath, starPaint)
     }
 
     private fun drawEyeButton(c: Canvas, world: GameWorld, l: Layout) {
@@ -544,19 +611,23 @@ class Renderer {
         }
     }
 
-    private fun drawRoundButton(
-        c: Canvas, cx: Float, cy: Float, r: Float,
-        pressed: Boolean, up: Boolean, l: Layout,
-    ) {
-        c.drawCircle(cx, cy, r, if (pressed) btnPressedPaint else btnFillPaint)
-        c.drawCircle(cx, cy, r, btnStrokePaint)
-        trianglePath.reset()
-        val s = if (up) 1f else -1f
-        trianglePath.moveTo(cx, cy - s * r * 0.42f)
-        trianglePath.lineTo(cx - r * 0.45f, cy + s * 0.30f * r)
-        trianglePath.lineTo(cx + r * 0.45f, cy + s * 0.30f * r)
-        trianglePath.close()
-        c.drawPath(trianglePath, trianglePaint)
+    private fun drawRectButton(c: Canvas, rf: RectF, pressed: Boolean, up: Boolean, l: Layout) {
+        c.drawRoundRect(rf, 8f * l.u, 8f * l.u, if (pressed) rectBtnPressedPaint else rectBtnPaint)
+        c.drawRoundRect(rf, 8f * l.u, 8f * l.u, rectBtnStrokePaint)
+        val cx = rf.centerX()
+        val cy = rf.centerY()
+        val s = rf.height() * 0.16f
+        chevronPath.reset()
+        if (up) {
+            chevronPath.moveTo(cx - s, cy + s * 0.5f)
+            chevronPath.lineTo(cx, cy - s * 0.5f)
+            chevronPath.lineTo(cx + s, cy + s * 0.5f)
+        } else {
+            chevronPath.moveTo(cx - s, cy - s * 0.5f)
+            chevronPath.lineTo(cx, cy + s * 0.5f)
+            chevronPath.lineTo(cx + s, cy - s * 0.5f)
+        }
+        c.drawPath(chevronPath, chevronPaint)
     }
 
     // ---------------------------------------------------------------- HUD
@@ -602,7 +673,7 @@ class Renderer {
         drawAvatar(c, l.p1AvatarX, l.avatarCy, l.avatarR, m.playerColors[0], "۱", m.scores[0], true, l)
         drawAvatar(c, l.p2AvatarX, l.avatarCy, l.avatarR, m.playerColors[1], "۲", m.scores[1], false, l)
 
-        scorePaint.textSize = 16f * l.u
+        scorePaint.textSize = 0.052f * l.W
         scorePaint.color = 0xFFFFD54F.toInt()
         drawTextCentered(c, "VS", l.screenW * 0.5f, l.avatarCy, scorePaint)
 
@@ -615,7 +686,7 @@ class Renderer {
         val top = l.turnPillY - ph / 2f
         turnPillPaint.color = darken(m.playerColors[cur], 0.80f)
         c.drawRoundRect(RectF(left, top, left + pw, top + ph), ph / 2f, ph / 2f, turnPillPaint)
-        turnTextPaint.textSize = 11f * l.u
+        turnTextPaint.textSize = 0.045f * l.W
         drawTextCentered(c, "نوبت ${m.names[cur]}", left + pw / 2f, l.turnPillY, turnTextPaint)
     }
 
@@ -640,7 +711,7 @@ class Renderer {
             l.badgeH / 2f, l.badgeH / 2f, badgePaint,
         )
         badgePaint.color = color
-        avatarTextPaint.textSize = 11f * l.u
+        avatarTextPaint.textSize = 0.052f * l.W
         drawTextCentered(c, FaNum.digits(score), bx, cy, avatarTextPaint)
     }
 
@@ -668,16 +739,15 @@ class Renderer {
             y += l.miniStep
         }
 
-        // hint text below the right column
+        // hint text in the right gutter ABOVE the eye button, right-aligned, ≤2 lines
         val lines = Layout.wrapHint(m.hintText())
         if (lines.isEmpty()) return
-        hintPaint.textSize = 10f * l.u
+        hintPaint.textSize = l.hintSize
         hintPaint.alpha = 235
-        var hy = l.colTopY + right.size * l.miniStep + 14f * l.u
-        for (line in lines) {
-            drawTextCentered(c, line, l.rightColX, hy, hintPaint)
-            hy += 16f * l.u
-        }
+        hintPaint.textAlign = Paint.Align.RIGHT
+        if (lines.size >= 1) drawTextRight(c, lines[0], l.hintRightX, l.hintLine1Y, hintPaint)
+        if (lines.size >= 2) drawTextRight(c, lines[1], l.hintRightX, l.hintLine2Y, hintPaint)
+        hintPaint.textAlign = Paint.Align.CENTER
     }
 
     private fun drawMiniBall(c: Canvas, cx: Float, cy: Float, r: Float, id: Int, dimmed: Boolean) {
@@ -724,7 +794,7 @@ class Renderer {
         val pad = 14f * l.u
         val w = tw + pad * 2f
         val h = 24f * l.u
-        val cy = l.feltTop - l.railW * 0.35f
+        val cy = l.feltTop - l.railCapW * 0.45f
         val left = (l.feltCx - w / 2f).coerceIn(4f * l.u, l.screenW - w - 4f * l.u)
         val top = cy - h / 2f
 
@@ -876,6 +946,58 @@ class Renderer {
         val fm = paint.fontMetrics
         val baseline = cy - (fm.ascent + fm.descent) / 2f
         c.drawText(text, cx, baseline, paint)
+    }
+
+    private fun drawTextRight(c: Canvas, text: String, rightX: Float, cy: Float, paint: Paint) {
+        val fm = paint.fontMetrics
+        val baseline = cy - (fm.ascent + fm.descent) / 2f
+        c.drawText(text, rightX, baseline, paint)
+    }
+
+    // ------------------------------------------------------- debug overlay
+
+    /** Red outlines of every layout zone (set Layout.DEBUG_LAYOUT = true). */
+    private fun drawDebugLayout(c: Canvas, world: GameWorld, l: Layout) {
+        debugPaint.style = Paint.Style.STROKE
+        c.drawRect(l.outerRect(), debugPaint)                 // frame
+        c.drawRect(l.feltLeft, l.feltTop, l.feltRight, l.feltBottom, debugPaint)  // felt
+        for (p in world.physics.pockets) {                    // pockets (capture == visual)
+            c.drawCircle(l.wx(p.x), l.wy(p.y), l.ss(p.r), debugPaint)
+        }
+        // cue-ball start zone
+        c.drawCircle(
+            l.wx(50f), l.wy(PhysicsEngine.TABLE_H * Layout.CUE_START_FRAC),
+            l.ss(PhysicsEngine.BALL_R), debugPaint,
+        )
+        c.drawLine(                                           // head string
+            l.wx(0f), l.wy(PhysicsEngine.TABLE_H * Layout.HEAD_STRING_FRAC),
+            l.wx(PhysicsEngine.TABLE_W), l.wy(PhysicsEngine.TABLE_H * Layout.HEAD_STRING_FRAC),
+            debugPaint,
+        )
+        // power bar + knob zone
+        c.drawRect(l.sliderLeft, l.sliderTop, l.sliderRight, l.sliderBottom, debugPaint)
+        // items star
+        c.drawCircle(l.itemsCx, l.itemsCy, l.itemsR, debugPaint)
+        // right column
+        c.drawCircle(l.eyeCx, l.eyeCy, l.eyeR, debugPaint)
+        c.drawCircle(l.spinCx, l.spinCy, l.spinR, debugPaint)
+        c.drawLine(l.ctrlCx - l.eyeR, l.aimLabelY, l.ctrlCx + l.eyeR, l.aimLabelY, debugPaint)
+        c.drawRect(l.btnUpRect, debugPaint)
+        c.drawRect(l.btnDownRect, debugPaint)
+        // hint zone (above the eye button)
+        c.drawLine(l.feltRight, l.hintLine1Y - l.hintSize, l.hintRightX, l.hintLine1Y - l.hintSize, debugPaint)
+        // tray columns
+        val trayBottom = l.colTopY + 8 * l.miniStep
+        c.drawRect(l.leftColX - l.miniR - 4f, l.colTopY, l.leftColX + l.miniR + 4f, trayBottom, debugPaint)
+        c.drawRect(l.rightColX - l.miniR - 4f, l.colTopY, l.rightColX + l.miniR + 4f, trayBottom, debugPaint)
+        // HUD
+        c.drawCircle(l.p1AvatarX, l.avatarCy, l.avatarR, debugPaint)
+        c.drawCircle(l.p2AvatarX, l.avatarCy, l.avatarR, debugPaint)
+        c.drawRect(
+            l.p1AvatarX - l.turnPillW / 2f, l.turnPillY - l.turnPillH / 2f,
+            l.p1AvatarX + l.turnPillW / 2f, l.turnPillY + l.turnPillH / 2f, debugPaint,
+        )
+        c.drawRect(l.menuIcon, debugPaint)
     }
 
     private fun darken(color: Int, k: Float): Int {
