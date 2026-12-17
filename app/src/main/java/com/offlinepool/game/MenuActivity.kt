@@ -24,10 +24,11 @@ class MenuActivity : Activity() {
             )
         }
 
-        val soon = getString(R.string.toast_soon)
         findViewById<Button>(R.id.btnTwo).setOnClickListener {
-            Toast.makeText(this, getString(R.string.menu_two) + " " + getString(R.string.badge_soon), Toast.LENGTH_SHORT).show()
+            startActivity(Intent(this, TwoPlayerSetupActivity::class.java))
         }
+
+        val soon = getString(R.string.toast_soon)
         findViewById<Button>(R.id.btnTrick).setOnClickListener {
             Toast.makeText(this, getString(R.string.menu_trick) + " " + getString(R.string.badge_soon), Toast.LENGTH_SHORT).show()
         }

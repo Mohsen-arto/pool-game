@@ -2,18 +2,18 @@ package com.offlinepool.game.game
 
 import android.content.Context
 import com.offlinepool.game.GameActivity
+import com.offlinepool.game.GameConfig
 import com.offlinepool.game.physics.Ball
 import com.offlinepool.game.physics.PhysicsEngine
 import com.offlinepool.game.physics.Vec2
 import com.offlinepool.game.render.Layout
 import kotlin.math.atan2
-import kotlin.math.sqrt
 
 /**
  * Central game state: balls, physics, current state machine, aim/power/spin
- * inputs, popups, and the active [GameMode].
+ * inputs, popups, banners and the active [GameMode].
  */
-class GameWorld(context: Context, modeId: String) : PhysicsEngine.Events {
+class GameWorld(context: Context, val config: GameConfig) : PhysicsEngine.Events {
 
     enum class State { AIMING, CHARGING, SHOOTING, SIMULATING, PLACING, GAME_OVER }
 
@@ -24,7 +24,10 @@ class GameWorld(context: Context, modeId: String) : PhysicsEngine.Events {
 
     private val appContext: Context = context.applicationContext
 
-    var mode: GameMode = TimedMode(this, context.applicationContext) // factory point for future modes
+    var mode: GameMode = when (config.mode) {
+        GameActivity.MODE_TWO -> VersusMode(this, config)
+        else -> TimedMode(this, context)
+    }
     var layout: Layout? = null
 
     var state = State.AIMING
@@ -34,6 +37,15 @@ class GameWorld(context: Context, modeId: String) : PhysicsEngine.Events {
     var shootAnim = 0f                // counts down during the cue strike animation
     var animClock = 0f                // global clock for blinking / pulsing effects
     var gameOver = false
+
+    /** Eye button: aim line + ghost ball visibility, persists across shots. */
+    var aimVisible = true
+
+    /** Spin panel overlay (dimmed table + big cue ball). */
+    var spinPanelOpen = false
+
+    /** True while the user is dragging the cue ball in ball-in-hand (magnifier). */
+    var ballInHandDrag = false
 
     var cue: Ball? = null
         private set
@@ -45,6 +57,7 @@ class GameWorld(context: Context, modeId: String) : PhysicsEngine.Events {
     var onExitToMenu: (() -> Unit)? = null
 
     private val pocketedThisShot = ArrayList<Ball>()
+    private var pendingBallInHand = false
 
     init {
         rack()
@@ -108,6 +121,14 @@ class GameWorld(context: Context, modeId: String) : PhysicsEngine.Events {
         }
     }
 
+    fun openSpinPanel() {
+        if (state == State.AIMING || state == State.CHARGING) spinPanelOpen = true
+    }
+
+    fun closeSpinPanel() {
+        spinPanelOpen = false
+    }
+
     private fun strike() {
         val c = cue ?: return
         val speed = PhysicsEngine.shotSpeed(power)
@@ -119,7 +140,9 @@ class GameWorld(context: Context, modeId: String) : PhysicsEngine.Events {
         c.spinLife = 1.0f
         spin.set(0f, 0f)
         power = 0f
+        spinPanelOpen = false
         pocketedThisShot.clear()
+        physics.beginShot()
         state = State.SIMULATING
         mode.onShotStart()
     }
@@ -127,30 +150,38 @@ class GameWorld(context: Context, modeId: String) : PhysicsEngine.Events {
     private fun resolveShot() {
         val pocketed = pocketedThisShot.filter { !it.isCue }
         val cueFoul = pocketedThisShot.any { it.isCue }
-        mode.onShotEnd(pocketed, cueFoul)
+        val facts = ShotFacts(
+            pocketed = pocketed,
+            cuePocketed = cueFoul,
+            firstContactId = physics.firstContactId,
+            railAfterContact = physics.railAfterContact,
+        )
+        val call = mode.onShotEnd(facts)
+        pendingBallInHand = call.foul
 
-        // fresh rack when every object ball is gone
-        if (balls.none { !it.isCue && it.onTable }) {
-            rack()
-            spawnPopup("چینش جدید!", 50f, 125f, TimedMode.COLOR_GOLD, true)
-        }
+        // the timed mode re-racks an emptied table itself
+        if (balls.none { !it.isCue && it.onTable }) mode.onTableEmptied()
 
         if (gameOver) return
 
-        if (cueFoul || cue?.onTable != true) {
-            // ball in hand
-            state = State.PLACING
-            placePos.set(50f, 150f)
-            var guard = 0
-            while (!placementFree(placePos) && guard < 30) {
-                placePos.y += 6f
-                if (placePos.y > 185f) placePos.y = 15f
-                guard++
-            }
-            placeValid = placementFree(placePos)
+        if (pendingBallInHand || cueFoul || cue?.onTable != true) {
+            enterPlacing()
         } else {
             state = State.AIMING
         }
+    }
+
+    private fun enterPlacing() {
+        state = State.PLACING
+        val c = cue
+        if (c != null && c.onTable) placePos.set(c.pos) else placePos.set(50f, 150f)
+        var guard = 0
+        while (!placementFree(placePos) && guard < 30) {
+            placePos.y += 6f
+            if (placePos.y > 185f) placePos.y = 15f
+            guard++
+        }
+        placeValid = placementFree(placePos)
     }
 
     // ------------------------------------------------------- ball in hand
@@ -198,6 +229,22 @@ class GameWorld(context: Context, modeId: String) : PhysicsEngine.Events {
         mode.onBallPocketed(ball)
     }
 
+    /** Puts a pocketed ball back on the foot spot (9-ball foul rule). */
+    fun respotBall(id: Int) {
+        val b = balls.firstOrNull { it.id == id } ?: return
+        b.onTable = true
+        b.vel.set(0f, 0f)
+        b.sinkAnim = 0f
+        b.sideSpin = 0f; b.vertSpin = 0f; b.spinLife = 0f
+        b.pos.set(50f, 55f)
+        var guard = 0
+        while (!placementFreeFor(b, b.pos) && guard < 40) {
+            b.pos.y += 6f
+            if (b.pos.y > 185f) { b.pos.y = 15f; guard++ }
+            guard++
+        }
+    }
+
     fun endGame() {
         if (gameOver) return
         gameOver = true
@@ -211,8 +258,11 @@ class GameWorld(context: Context, modeId: String) : PhysicsEngine.Events {
 
     fun restart() {
         gameOver = false
+        pendingBallInHand = false
         cue = null
         pocketedThisShot.clear()
+        spinPanelOpen = false
+        ballInHandDrag = false
         rack()
         state = State.AIMING
         aimAngle = -KPI / 2f
@@ -224,22 +274,11 @@ class GameWorld(context: Context, modeId: String) : PhysicsEngine.Events {
 
     // ------------------------------------------------------------------ rack
 
-    /** Builds a fresh 15-ball triangle (apex up top) and keeps/respots the cue ball. */
-    private fun rack() {
+    /** Builds a fresh rack in the shape the mode wants; keeps/respots the cue ball. */
+    fun rack() {
         balls.clear()
-        val order = intArrayOf(1, 11, 5, 2, 8, 10, 9, 3, 14, 6, 7, 12, 4, 15, 13)
-        val gap = PhysicsEngine.BALL_R * 2f + 0.2f
-        val apexX = 50f
-        val apexY = 55f
-        var i = 0
-        for (row in 0..4) {
-            for (k in 0..row) {
-                val b = Ball(order[i], PhysicsEngine.BALL_R)
-                b.pos.set(apexX + (k - row / 2f) * gap, apexY + row * gap * 0.866f)
-                balls.add(b)
-                i++
-            }
-        }
+        val order = mode.rackOrder()
+        if (mode.rackDiamond()) rackDiamond(order) else rackTriangle(order)
 
         val existing = cue
         val c: Ball = if (existing == null) {
@@ -262,6 +301,39 @@ class GameWorld(context: Context, modeId: String) : PhysicsEngine.Events {
             c.pos.set(50f, 150f)
         }
         balls.add(c)
+    }
+
+    private fun rackTriangle(order: IntArray) {
+        val gap = PhysicsEngine.BALL_R * 2f + 0.2f
+        val apexX = 50f
+        val apexY = 55f
+        var i = 0
+        for (row in 0..4) {
+            for (k in 0..row) {
+                val b = Ball(order[i], PhysicsEngine.BALL_R)
+                b.pos.set(apexX + (k - row / 2f) * gap, apexY + row * gap * 0.866f)
+                balls.add(b)
+                i++
+            }
+        }
+    }
+
+    private fun rackDiamond(order: IntArray) {
+        val gap = PhysicsEngine.BALL_R * 2f + 0.2f
+        val rowH = gap * 0.866f
+        val apexX = 50f
+        val apexY = 55f
+        val rows = intArrayOf(1, 2, 3, 2, 1)
+        var i = 0
+        for (r in rows.indices) {
+            val n = rows[r]
+            for (k in 0 until n) {
+                val b = Ball(order[i], PhysicsEngine.BALL_R)
+                b.pos.set(apexX + (k - (n - 1) / 2f) * gap, apexY + r * rowH)
+                balls.add(b)
+                i++
+            }
+        }
     }
 
     private fun placementFreeFor(ignored: Ball, p: Vec2): Boolean {

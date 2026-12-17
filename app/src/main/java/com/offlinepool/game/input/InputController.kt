@@ -7,17 +7,18 @@ import kotlin.math.hypot
 
 /**
  * Touch router. Regions (portrait):
+ *  - spin panel open -> only the overlay reacts (big ball, presets, close)
  *  - LEFT vertical strip  -> power slider (pull down & release to shoot)
- *  - RIGHT column         -> fine-aim up/down buttons + spin pad
+ *  - RIGHT column         -> eye toggle, spin ball, fine-aim up/down buttons
  *  - top-left icon        -> exit to menu
  *  - everywhere else      -> drag to aim
- *  - while ball-in-hand   -> drag/tap to place the cue ball
+ *  - while ball-in-hand   -> drag/tap to place the cue ball (magnifier shown)
  */
 class InputController(private val world: GameWorld) {
 
     private var aimPointer = -1
     private var sliderPointer = -1
-    private var spinPointer = -1
+    private var spinPanelPointer = -1
     private var placePointer = -1
     private var finePointer = -1
 
@@ -57,6 +58,19 @@ class InputController(private val world: GameWorld) {
     private fun down(id: Int, x: Float, y: Float) {
         val l = world.layout ?: return
 
+        if (world.spinPanelOpen) {
+            when {
+                inCircle(l.spinBigCx, l.spinBigCy, l.spinBigR + 12f, x, y) && spinPanelPointer == -1 -> {
+                    spinPanelPointer = id
+                    setSpinFromPanel(l, x, y)
+                }
+                l.closeBtn.contains(x, y) -> world.closeSpinPanel()
+                !l.spinPanelRect.contains(x, y) -> world.closeSpinPanel()  // tap on the dim
+                else -> pickPreset(l, x, y)
+            }
+            return
+        }
+
         if (world.state == GameWorld.State.GAME_OVER) {
             when {
                 l.restartBtn.contains(x, y) -> world.restart()
@@ -73,11 +87,13 @@ class InputController(private val world: GameWorld) {
             GameWorld.State.PLACING -> {
                 if (placePointer == -1) {
                     placePointer = id
+                    world.ballInHandDrag = true
                     world.setPlaceTarget(x, y)
                 }
             }
             GameWorld.State.AIMING, GameWorld.State.CHARGING -> {
                 when {
+                    inCircle(l.eyeCx, l.eyeCy, l.eyeR + 10f, x, y) -> world.aimVisible = !world.aimVisible
                     inSlider(l, x, y) && sliderPointer == -1 -> {
                         sliderPointer = id
                         world.startCharging()
@@ -93,10 +109,7 @@ class InputController(private val world: GameWorld) {
                         fineDownPressed = true
                         nudge(-1)
                     }
-                    inCircle(l.spinCx, l.spinCy, l.spinR + 14f, x, y) && spinPointer == -1 -> {
-                        spinPointer = id
-                        setSpin(l, x, y)
-                    }
+                    inCircle(l.spinCx, l.spinCy, l.spinR + 14f, x, y) -> world.openSpinPanel()
                     aimPointer == -1 -> {
                         aimPointer = id
                         aimTo(l, x, y)
@@ -111,7 +124,7 @@ class InputController(private val world: GameWorld) {
         val l = world.layout ?: return
         when (id) {
             sliderPointer -> setPower(l, y)
-            spinPointer -> setSpin(l, x, y)
+            spinPanelPointer -> setSpinFromPanel(l, x, y)
             placePointer -> world.setPlaceTarget(x, y)
             aimPointer -> aimTo(l, x, y)
         }
@@ -119,8 +132,12 @@ class InputController(private val world: GameWorld) {
 
     private fun up(id: Int) {
         if (id == sliderPointer) { sliderPointer = -1; world.releaseSlider() }
-        if (id == spinPointer) spinPointer = -1
-        if (id == placePointer) { placePointer = -1; world.commitPlace() }
+        if (id == spinPanelPointer) spinPanelPointer = -1
+        if (id == placePointer) {
+            placePointer = -1
+            world.ballInHandDrag = false
+            world.commitPlace()
+        }
         if (id == finePointer) {
             finePointer = -1
             fineUpPressed = false
@@ -130,14 +147,43 @@ class InputController(private val world: GameWorld) {
     }
 
     private fun cancelAll() {
-        sliderPointer = -1; spinPointer = -1; placePointer = -1
+        sliderPointer = -1; spinPanelPointer = -1; placePointer = -1
         finePointer = -1; aimPointer = -1
         fineUpPressed = false; fineDownPressed = false
+        world.ballInHandDrag = false
         world.cancelSlider()
         world.commitPlace()
     }
 
     // ------------------------------------------------------------- helpers
+
+    /** Preset spin dots: centre, top, bottom, left, right. */
+    private fun pickPreset(l: com.offlinepool.game.render.Layout, x: Float, y: Float) {
+        if (kotlin.math.abs(y - l.presetsY) > l.presetR + 18f) return
+        val r = l.presetR
+        val span = l.spinPanelRect.width() - 2f * 30f * l.u
+        val step = span / 4f
+        val startX = l.spinPanelRect.left + 30f * l.u
+        val idx = ((x - startX + step / 2f) / step).toInt()
+        if (idx !in 0..4) return
+        when (idx) {
+            0 -> world.spin.set(0f, 0f)
+            1 -> world.spin.set(0f, 1f)
+            2 -> world.spin.set(0f, -1f)
+            3 -> world.spin.set(-1f, 0f)
+            4 -> world.spin.set(1f, 0f)
+        }
+    }
+
+    private fun setSpinFromPanel(l: com.offlinepool.game.render.Layout, x: Float, y: Float) {
+        val maxR = l.spinBigR * 0.78f
+        var nx = (x - l.spinBigCx) / maxR
+        var ny = (y - l.spinBigCy) / maxR
+        val len = hypot(nx, ny)
+        if (len > 1f) { nx /= len; ny /= len }
+        world.spin.x = nx
+        world.spin.y = -ny   // screen-up = top spin
+    }
 
     private fun aimTo(l: com.offlinepool.game.render.Layout, x: Float, y: Float) {
         val cue = world.cue ?: return
@@ -149,16 +195,6 @@ class InputController(private val world: GameWorld) {
 
     private fun setPower(l: com.offlinepool.game.render.Layout, y: Float) {
         world.power = ((y - l.sliderTop) / l.sliderH).coerceIn(0f, 1f)
-    }
-
-    private fun setSpin(l: com.offlinepool.game.render.Layout, x: Float, y: Float) {
-        val maxR = l.spinR * 0.78f
-        var nx = (x - l.spinCx) / maxR
-        var ny = (y - l.spinCy) / maxR
-        val len = hypot(nx, ny)
-        if (len > 1f) { nx /= len; ny /= len }
-        world.spin.x = nx
-        world.spin.y = -ny   // screen-up = top spin
     }
 
     private fun nudge(dir: Int) {

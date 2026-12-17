@@ -10,4 +10,17 @@
     <string name="high_score_fmt">بهترین رکورد شما: %1$s</string>
     <string name="toast_soon">این حالت به‌زودی اضافه می‌شود!</string>
     <string name="hint_single">۱۸۰ ثانیه وقت داری — هر توپ ۲۰ ثانیه وقت اضافه می‌دهد!</string>
+
+    <string name="setup_title">بازی دونفره</string>
+    <string name="setup_kind">نوع بازی</string>
+    <string name="setup_breaker">شکسته‌کننده</string>
+    <string name="setup_scoring">امتیازدهی</string>
+    <string name="kind8">۸ توپ</string>
+    <string name="kind9">۹ توپ</string>
+    <string name="breaker_p1">بازیکن ۱</string>
+    <string name="breaker_p2">بازیکن ۲</string>
+    <string name="breaker_rand">تصادفی</string>
+    <string name="scoring_normal">عادی</string>
+    <string name="scoring_trick">ضرب آزاد</string>
+    <string name="btn_start">شروع بازی</string>
 </resources>

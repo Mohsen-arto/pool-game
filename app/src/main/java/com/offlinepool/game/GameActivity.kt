@@ -14,8 +14,13 @@ class GameActivity : Activity() {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         hideSystemUi()
-        val mode = intent.getStringExtra(EXTRA_MODE) ?: MODE_TIMED
-        gameView = GameView(this, mode)
+        val config = GameConfig(
+            mode = intent.getStringExtra(EXTRA_MODE) ?: MODE_TIMED,
+            variant = intent.getIntExtra(EXTRA_VARIANT, 8),
+            breaker = intent.getIntExtra(EXTRA_BREAKER, 0),
+            scoring = intent.getStringExtra(EXTRA_SCORING) ?: GameConfig.SCORING_NORMAL,
+        )
+        gameView = GameView(this, config)
         setContentView(gameView)
     }
 
@@ -51,5 +56,8 @@ class GameActivity : Activity() {
         const val MODE_TIMED = "timed"
         const val MODE_TWO = "two"
         const val MODE_TRICK = "trick"
+        const val EXTRA_VARIANT = "variant"
+        const val EXTRA_BREAKER = "breaker"
+        const val EXTRA_SCORING = "scoring"
     }
 }

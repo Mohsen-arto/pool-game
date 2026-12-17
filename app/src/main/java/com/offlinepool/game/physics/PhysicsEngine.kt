@@ -24,6 +24,23 @@ class PhysicsEngine(val width: Float, val height: Float) {
         fun onPocketed(ball: Ball)
     }
 
+    // ------------------------------------------------------- shot bookkeeping
+    // Rules-engine inputs, recorded by [GameWorld] into a ShotFacts at rest.
+
+    /** Id of the first ball the cue ball touched this shot (null = none yet). */
+    var firstContactId: Int? = null
+        private set
+
+    /** True once any ball reached a cushion AFTER the first contact. */
+    var railAfterContact: Boolean = false
+        private set
+
+    /** Call when a new shot is struck. */
+    fun beginShot() {
+        firstContactId = null
+        railAfterContact = false
+    }
+
     val pockets: List<Pocket> = listOf(
         Pocket(-CORNER_OFF, -CORNER_OFF, CORNER_R, true),
         Pocket(width + CORNER_OFF, -CORNER_OFF, CORNER_R, true),
@@ -173,6 +190,11 @@ class PhysicsEngine(val width: Float, val height: Float) {
         b.pos.x += nx * overlap * 0.5f
         b.pos.y += ny * overlap * 0.5f
 
+        // record the first ball the cue ball touches (rules engine input)
+        if (firstContactId == null && (a.isCue || b.isCue)) {
+            firstContactId = if (a.isCue) b.id else a.id
+        }
+
         val rvx = a.vel.x - b.vel.x
         val rvy = a.vel.y - b.vel.y
         val vn = rvx * nx + rvy * ny
@@ -227,6 +249,7 @@ class PhysicsEngine(val width: Float, val height: Float) {
         // reflect with energy loss
         val vn = b.vel.x * nx + b.vel.y * ny
         if (vn < 0f) {
+            if (firstContactId != null) railAfterContact = true
             // tangential component
             val vtx = b.vel.x - vn * nx
             val vty = b.vel.y - vn * ny

@@ -14,10 +14,10 @@ import com.offlinepool.game.render.Renderer
  * Loop design: physics runs at a FIXED timestep of 1/120 s via an accumulator,
  * rendering happens once per frame, and the thread sleeps to keep ~60 FPS.
  */
-class GameView(context: Context, modeId: String) :
+class GameView(context: Context, config: GameConfig) :
     SurfaceView(context), SurfaceHolder.Callback, Runnable {
 
-    val world = GameWorld(context.applicationContext, modeId)
+    val world = GameWorld(context.applicationContext, config)
     private val renderer = Renderer()
 
     private var thread: Thread? = null

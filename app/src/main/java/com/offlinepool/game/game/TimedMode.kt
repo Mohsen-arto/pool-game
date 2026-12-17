@@ -2,7 +2,6 @@ package com.offlinepool.game.game
 
 import android.content.Context
 import com.offlinepool.game.FaNum
-import com.offlinepool.game.GameActivity
 import com.offlinepool.game.HighScoreStore
 import com.offlinepool.game.physics.Ball
 
@@ -32,6 +31,11 @@ class TimedMode(
 
     private val appContext: Context = context.applicationContext
 
+    override val overTitle: String get() = "پایان بازی!"
+    override val overSubtitle: String get() = "امتیاز شما: ${FaNum.digits(score)}"
+    override val overExtra: String?
+        get() = if (newRecord) "رکورد جدید!" else "رکورد: ${FaNum.digits(highScore)}"
+
     override fun update(dt: Float) {
         if (world.gameOver) return
         timeLeft -= dt
@@ -54,11 +58,11 @@ class TimedMode(
         }
     }
 
-    override fun onShotEnd(pocketed: List<Ball>, cueFoul: Boolean) {
-        if (pocketed.isEmpty()) return
+    override fun onShotEnd(facts: ShotFacts): ShotCall {
+        if (facts.pocketed.isEmpty()) return ShotCall()
         var base = 0
-        for (b in pocketed) base += if (b.isEight) 200 else 100
-        val mult = when (pocketed.size) {
+        for (b in facts.pocketed) base += if (b.isEight) 200 else 100
+        val mult = when (facts.pocketed.size) {
             1 -> 1
             2 -> 2
             else -> 3
@@ -69,6 +73,12 @@ class TimedMode(
         if (mult > 1) {
             world.spawnPopup("ضریب ×${FaNum.digits(mult)}!", 50f, 103f, COLOR_ORANGE, false)
         }
+        return ShotCall()
+    }
+
+    override fun onTableEmptied() {
+        world.rack()
+        world.spawnPopup("چینش جدید!", 50f, 125f, COLOR_GOLD, true)
     }
 
     override fun onGameOver(context: Context) {
@@ -84,6 +94,9 @@ class TimedMode(
         timeLeft = START_TIME
         newRecord = false
     }
+
+    override fun rackOrder(): IntArray =
+        intArrayOf(1, 11, 5, 2, 8, 10, 9, 3, 14, 6, 7, 12, 4, 15, 13)
 
     companion object {
         const val START_TIME = 180f
