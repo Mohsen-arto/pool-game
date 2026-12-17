@@ -3,22 +3,24 @@ package com.offlinepool.game.render
 import android.graphics.RectF
 import com.offlinepool.game.physics.PhysicsEngine
 import com.offlinepool.game.physics.Vec2
-import kotlin.math.min
 
 /**
  * Shared screen-space geometry, used by BOTH the renderer and the input
  * controller so hit areas always match what is drawn.
  *
- * Right column (top → bottom, Plato style): eye toggle, spin ball,
- * fine-aim up / down buttons. Left column: power slider. Mini-ball
- * columns sit in the gutters beside the felt.
+ * Proportions measured from the Plato reference screenshots (u = W/360):
+ *  - tall HUD bar (~100u) with avatars r≈18u, badges, turn pill
+ *  - small round controls in a mid-screen right column:
+ *    eye r≈14u @ 0.50H, spin ball r≈16u @ 0.56H, fine-aim r≈15u @ 0.72/0.80H
+ *  - narrow power slider (17u) on the left, 0.52H → 0.85H
+ *  - mini-ball columns (r≈7u, step 22u) in the gutters beside the felt
  */
 class Layout(val screenW: Int, val screenH: Int) {
 
     /** dp-ish unit (design reference width 360dp). */
     val u: Float = screenW / 360f
 
-    val topBarH = 50f * u
+    val topBarH = 100f * u
     val railW = screenW * 0.035f
 
     // felt rect (screen px)
@@ -33,45 +35,46 @@ class Layout(val screenW: Int, val screenH: Int) {
     /** screen px per table unit (getter: feltW may shrink in init to fit height). */
     val scale: Float get() = feltW / PhysicsEngine.TABLE_W
 
-    // power slider (left side)
-    val sliderCx = screenW * 0.070f
-    val sliderW = screenW * 0.068f
+    // power slider (left side, mid-screen like Plato)
+    val sliderCx = screenW * 0.075f
+    val sliderW = 17f * u
     val sliderLeft = sliderCx - sliderW / 2f
     val sliderRight = sliderCx + sliderW / 2f
-    val sliderTop = screenH * 0.24f
-    val sliderBottom = screenH * 0.88f
+    val sliderTop = screenH * 0.52f
+    val sliderBottom = screenH * 0.85f
     val sliderH = sliderBottom - sliderTop
 
-    // right-side controls
+    // right-side controls (small, vertically centred)
     val ctrlCx = screenW * 0.930f
-    val ctrlR = screenW * 0.062f
-    val eyeCx = ctrlCx;      val eyeCy = screenH * 0.285f
-    val eyeR = screenW * 0.056f
-    val spinCx = ctrlCx;     val spinCy = screenH * 0.43f
-    val spinR = screenW * 0.078f
-    val btnUpCx = ctrlCx;    val btnUpCy = screenH * 0.625f
-    val btnDownCx = ctrlCx;  val btnDownCy = screenH * 0.765f
+    val ctrlR = 15f * u
+    val eyeCx = ctrlCx;      val eyeCy = screenH * 0.495f
+    val eyeR = 14f * u
+    val spinCx = ctrlCx;     val spinCy = screenH * 0.560f
+    val spinR = 16f * u
+    val aimLabelY = screenH * 0.655f
+    val btnUpCx = ctrlCx;    val btnUpCy = screenH * 0.725f
+    val btnDownCx = ctrlCx;  val btnDownCy = screenH * 0.805f
 
     // gutter mini-ball columns
-    val miniR = 8.5f * u
-    val miniStep = 24f * u
+    val miniR = 7f * u
+    val miniStep = 22f * u
     val leftColX: Float get() = feltLeft - railW - 20f * u
     val rightColX: Float get() = feltRight + railW + 20f * u
-    val colTopY: Float get() = feltTop + 6f * u
+    val colTopY: Float get() = feltTop + 4f * u
 
     // small menu (exit) button, top-left inside the HUD bar
-    val menuIcon = RectF(10f * u, topBarH * 0.14f, 10f * u + 34f * u, topBarH * 0.14f + 34f * u)
+    val menuIcon = RectF(10f * u, topBarH * 0.29f, 10f * u + 42f * u, topBarH * 0.29f + 42f * u)
 
-    // HUD (versus) top bar
-    val avatarR = 15f * u
+    // HUD (versus) top bar — Plato-like proportions
+    val avatarR = 18f * u
     val p1AvatarX = screenW * 0.79f
     val p2AvatarX = screenW * 0.21f
-    val avatarCy = topBarH * 0.38f
-    val badgeW = 34f * u
-    val badgeH = 20f * u
-    val turnPillW = 92f * u
-    val turnPillH = 19f * u
-    val turnPillY = topBarH * 0.83f
+    val avatarCy = topBarH * 0.56f
+    val badgeW = 30f * u
+    val badgeH = 19f * u
+    val turnPillW = 106f * u
+    val turnPillH = 21f * u
+    val turnPillY = topBarH * 0.885f
 
     // game-over overlay
     val panelRect = RectF(
@@ -97,13 +100,13 @@ class Layout(val screenW: Int, val screenH: Int) {
     )
 
     init {
-        val availH = screenH - topBarH - screenH * 0.055f
+        val availH = screenH - topBarH - screenH * 0.045f
         if (feltH > availH) {
             feltH = availH
             feltW = feltH / 2f
         }
         feltLeft = (screenW - feltW) / 2f
-        feltTop = topBarH + (availH - feltH) / 2f + screenH * 0.012f
+        feltTop = topBarH + (availH - feltH) / 2f + screenH * 0.010f
     }
 
     // ------------------------------------------------------- conversions

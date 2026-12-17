@@ -27,18 +27,18 @@ class PhysicsEngine(val width: Float, val height: Float) {
     // ------------------------------------------------------- shot bookkeeping
     // Rules-engine inputs, recorded by [GameWorld] into a ShotFacts at rest.
 
+    /** Raw per-shot event feed (collisions, rail hits, pockets) for tricks. */
+    val recorder = ShotRecorder()
+
     /** Id of the first ball the cue ball touched this shot (null = none yet). */
-    var firstContactId: Int? = null
-        private set
+    val firstContactId: Int? get() = recorder.firstContactId
 
     /** True once any ball reached a cushion AFTER the first contact. */
-    var railAfterContact: Boolean = false
-        private set
+    val railAfterContact: Boolean get() = recorder.railAfterContact
 
     /** Call when a new shot is struck. */
     fun beginShot() {
-        firstContactId = null
-        railAfterContact = false
+        recorder.reset()
     }
 
     val pockets: List<Pocket> = listOf(
@@ -172,6 +172,7 @@ class PhysicsEngine(val width: Float, val height: Float) {
         b.spinLife = 0f
         b.sinkAnim = 1f
         b.pos.set(p.x, p.y)
+        recorder.onPocket(b.id, p.x, p.y)
         events?.onPocketed(b)
     }
 
@@ -191,14 +192,14 @@ class PhysicsEngine(val width: Float, val height: Float) {
         b.pos.y += ny * overlap * 0.5f
 
         // record the first ball the cue ball touches (rules engine input)
-        if (firstContactId == null && (a.isCue || b.isCue)) {
-            firstContactId = if (a.isCue) b.id else a.id
-        }
+        recorder.noteContact(a.id, b.id)
 
         val rvx = a.vel.x - b.vel.x
         val rvy = a.vel.y - b.vel.y
         val vn = rvx * nx + rvy * ny
         if (vn <= 0f) return
+
+        recorder.onImpact(a.id, b.id)   // real impact, chronological (trick chains)
 
         // remember cue pre-impact state for follow / draw transfer
         val aCue = a.isCue
@@ -249,7 +250,7 @@ class PhysicsEngine(val width: Float, val height: Float) {
         // reflect with energy loss
         val vn = b.vel.x * nx + b.vel.y * ny
         if (vn < 0f) {
-            if (firstContactId != null) railAfterContact = true
+            recorder.onRail(b.id)
             // tangential component
             val vtx = b.vel.x - vn * nx
             val vty = b.vel.y - vn * ny

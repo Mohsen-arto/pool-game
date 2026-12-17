@@ -41,6 +41,10 @@ class GameWorld(context: Context, val config: GameConfig) : PhysicsEngine.Events
     /** Eye button: aim line + ghost ball visibility, persists across shots. */
     var aimVisible = true
 
+    /** Snapshot of [aimVisible] taken when the shot was struck (BLIND trick). */
+    var blindShot = true
+        private set
+
     /** Spin panel overlay (dimmed table + big cue ball). */
     var spinPanelOpen = false
 
@@ -141,6 +145,7 @@ class GameWorld(context: Context, val config: GameConfig) : PhysicsEngine.Events
         spin.set(0f, 0f)
         power = 0f
         spinPanelOpen = false
+        blindShot = !aimVisible
         pocketedThisShot.clear()
         physics.beginShot()
         state = State.SIMULATING
@@ -155,6 +160,8 @@ class GameWorld(context: Context, val config: GameConfig) : PhysicsEngine.Events
             cuePocketed = cueFoul,
             firstContactId = physics.firstContactId,
             railAfterContact = physics.railAfterContact,
+            recorder = physics.recorder,
+            blindShot = blindShot,
         )
         val call = mode.onShotEnd(facts)
         pendingBallInHand = call.foul

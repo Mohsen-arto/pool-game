@@ -5,13 +5,16 @@ import com.offlinepool.game.physics.Ball
 
 /**
  * Facts about a completed shot, assembled by [GameWorld] out of physics
- * tracking (first contact, rail contact, pocketed balls).
+ * tracking (first contact, rail contact, pocketed balls) plus the raw event
+ * recorder consumed by Trickshot scoring.
  */
 class ShotFacts(
     val pocketed: List<Ball>,       // object balls pocketed this shot, in order
     val cuePocketed: Boolean,
     val firstContactId: Int?,       // null → the cue ball touched nothing
     val railAfterContact: Boolean,  // some ball reached a cushion after first contact
+    val recorder: com.offlinepool.game.physics.ShotRecorder? = null, // raw event feed
+    val blindShot: Boolean = false, // aim lines were OFF when the shot was struck
 )
 
 /** Short verdict the renderer may show right after a shot. */

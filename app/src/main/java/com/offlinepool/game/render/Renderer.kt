@@ -241,6 +241,7 @@ class Renderer {
         drawVersusSideInfo(c, world, l)
         drawPopups(c, world, l)
         drawBanner(c, world, l)
+        drawToasts(c, world, l)
         if (world.spinPanelOpen) drawSpinPanel(c, world, l)
         if (world.state == GameWorld.State.GAME_OVER) drawGameOver(c, world, l)
     }
@@ -484,11 +485,11 @@ class Renderer {
         }
         c.drawRoundRect(track, rad, rad, sliderBorderPaint)
         val ky = l.sliderTop + world.power * l.sliderH
-        val kr = l.sliderW * 0.66f
+        val kr = l.sliderW * 0.72f
         c.drawCircle(l.sliderCx, ky, kr, knobPaint)
         c.drawCircle(l.sliderCx, ky, kr, knobBorderPaint)
-        labelPaint.textSize = 13f * l.u
-        drawTextCentered(c, "قدرت", l.sliderCx, l.sliderTop - 16f * l.u, labelPaint)
+        labelPaint.textSize = 10f * l.u
+        drawTextCentered(c, "قدرت", l.sliderCx, l.sliderTop - 13f * l.u, labelPaint)
 
         // ---- eye button (right, above the spin ball)
         drawEyeButton(c, world, l)
@@ -496,8 +497,8 @@ class Renderer {
         // ---- fine aim buttons (right)
         drawRoundButton(c, l.btnUpCx, l.btnUpCy, l.ctrlR, world.input.fineUpPressed, true, l)
         drawRoundButton(c, l.btnDownCx, l.btnDownCy, l.ctrlR, world.input.fineDownPressed, false, l)
-        labelPaint.textSize = 12f * l.u
-        drawTextCentered(c, "هدف دقیق", l.ctrlCx, l.btnUpCy - l.ctrlR - 14f * l.u, labelPaint)
+        labelPaint.textSize = 10f * l.u
+        drawTextCentered(c, "هدف دقیق", l.ctrlCx, l.aimLabelY, labelPaint)
 
         // ---- spin pad (right) — opens the spin panel
         c.drawCircle(l.spinCx, l.spinCy, l.spinR, spinPadPaint)
@@ -514,17 +515,17 @@ class Renderer {
         val dx = world.spin.x * l.spinR * 0.62f
         val dy = -world.spin.y * l.spinR * 0.62f
         c.drawCircle(l.spinCx + dx, l.spinCy + dy, dotR, spinDotPaint)
-        labelPaint.textSize = 13f * l.u
-        drawTextCentered(c, "اسپین", l.spinCx, l.spinCy + l.spinR + 16f * l.u, labelPaint)
+        labelPaint.textSize = 10f * l.u
+        drawTextCentered(c, "اسپین", l.spinCx, l.spinCy + l.spinR + 13f * l.u, labelPaint)
 
         // ---- menu icon (top-left)
         c.drawRoundRect(l.menuIcon, 10f * l.u, 10f * l.u, menuBgPaint)
         val mx = (l.menuIcon.left + l.menuIcon.right) / 2f
         val iw = (l.menuIcon.right - l.menuIcon.left) * 0.52f
-        var ly = l.menuIcon.centerY() - 7f * l.u
+        var ly = l.menuIcon.centerY() - 8f * l.u
         for (i in 0..2) {
             c.drawLine(mx - iw, ly, mx + iw, ly, menuLinesPaint)
-            ly += 7f * l.u
+            ly += 8f * l.u
         }
     }
 
@@ -571,25 +572,25 @@ class Renderer {
         c.drawRect(0f, 0f, l.screenW.toFloat(), l.topBarH, hudBgPaint)
         val m = world.mode
 
-        scorePaint.textSize = 18f * l.u
+        scorePaint.textSize = 20f * l.u
         drawTextCentered(
             c, "امتیاز: ${FaNum.digits(m.score)}",
-            l.screenW * 0.5f, l.topBarH * 0.36f, scorePaint,
+            l.screenW * 0.5f, l.topBarH * 0.42f, scorePaint,
         )
 
         val t = m.timeLeft
         val blink = t <= 10f && ((world.animClock * 2.0).toInt() % 2 == 0)
-        timerPaint.textSize = 17f * l.u
+        timerPaint.textSize = 19f * l.u
         timerPaint.color = if (blink) 0xFFE57373.toInt() else 0xFFFFFFFF.toInt()
         drawTextCentered(
             c, "زمان: ${FaNum.digits(t)}",
-            l.screenW - 14f * l.u, l.topBarH * 0.36f, timerPaint,
+            l.screenW - 14f * l.u, l.topBarH * 0.42f, timerPaint,
         )
 
-        highPaint.textSize = 11f * l.u
+        highPaint.textSize = 12f * l.u
         drawTextCentered(
             c, "رکورد: ${FaNum.digits(m.highScore)}",
-            l.screenW * 0.5f, l.topBarH * 0.78f, highPaint,
+            l.screenW * 0.5f, l.topBarH * 0.82f, highPaint,
         )
     }
 
@@ -639,7 +640,7 @@ class Renderer {
             l.badgeH / 2f, l.badgeH / 2f, badgePaint,
         )
         badgePaint.color = color
-        avatarTextPaint.textSize = 12f * l.u
+        avatarTextPaint.textSize = 11f * l.u
         drawTextCentered(c, FaNum.digits(score), bx, cy, avatarTextPaint)
     }
 
@@ -670,12 +671,12 @@ class Renderer {
         // hint text below the right column
         val lines = Layout.wrapHint(m.hintText())
         if (lines.isEmpty()) return
-        hintPaint.textSize = 11.5f * l.u
+        hintPaint.textSize = 10f * l.u
         hintPaint.alpha = 235
-        var hy = l.colTopY + right.size * l.miniStep + 16f * l.u
+        var hy = l.colTopY + right.size * l.miniStep + 14f * l.u
         for (line in lines) {
             drawTextCentered(c, line, l.rightColX, hy, hintPaint)
-            hy += 17f * l.u
+            hy += 16f * l.u
         }
     }
 
@@ -706,7 +707,10 @@ class Renderer {
 
     // -------------------------------------------------------------- banner
 
-    /** Dark rounded pill, top-centre of the table, fades in/out (~2.5 s). */
+    /**
+     * Dark rounded pill centred on the table's top rail (Plato position),
+     * fades in/out (~2.5 s).
+     */
     private fun drawBanner(c: Canvas, world: GameWorld, l: Layout) {
         val m = world.mode as? VersusMode ?: return
         val b = m.activeBanner() ?: return
@@ -715,21 +719,56 @@ class Renderer {
         val aOut = min((life - b.age) / 0.45f, 1f)
         val a = min(aIn, aOut).coerceIn(0f, 1f)
 
-        bannerTextPaint.textSize = 13f * l.u
+        bannerTextPaint.textSize = 11.5f * l.u
         val tw = bannerTextPaint.measureText(b.text)
-        val pad = 16f * l.u
+        val pad = 14f * l.u
         val w = tw + pad * 2f
-        val h = 27f * l.u
-        val left = l.feltCx - w / 2f
-        val top = l.feltTop + 10f * l.u
+        val h = 24f * l.u
+        val cy = l.feltTop - l.railW * 0.35f
+        val left = (l.feltCx - w / 2f).coerceIn(4f * l.u, l.screenW - w - 4f * l.u)
+        val top = cy - h / 2f
 
         val bg = Paint(bannerBgPaint)
         bg.alpha = (bannerBgPaint.alpha * a).toInt()
         c.drawRoundRect(RectF(left, top, left + w, top + h), h / 2f, h / 2f, bg)
 
         bannerTextPaint.alpha = (255 * a).toInt()
-        drawTextCentered(c, b.text, l.feltCx, top + h / 2f, bannerTextPaint)
+        drawTextCentered(c, b.text, left + w / 2f, cy, bannerTextPaint)
         bannerTextPaint.alpha = 255
+    }
+
+    // -------------------------------------------------------------- toasts
+
+    /**
+     * Trick/penalty toasts: dark pills next to the pocket where the ball fell
+     * («شات کیس! +۵۰») or at the table's bottom-left («پنالتی! -۳۰»).
+     */
+    private fun drawToasts(c: Canvas, world: GameWorld, l: Layout) {
+        val m = world.mode as? VersusMode ?: return
+        for (t in m.activeToasts()) {
+            val life = VersusMode.Toast.LIFE
+            val aIn = min(t.age / 0.20f, 1f)
+            val aOut = min((life - t.age) / 0.40f, 1f)
+            val a = min(aIn, aOut).coerceIn(0f, 1f)
+
+            bannerTextPaint.textSize = 11f * l.u
+            val tw = bannerTextPaint.measureText(t.text)
+            val pad = 13f * l.u
+            val w = tw + pad * 2f
+            val h = 22f * l.u
+            val cx = l.wx(t.wx)
+            val cy = l.wy(t.wy)
+            val left = (cx - w / 2f).coerceIn(4f * l.u, l.screenW - w - 4f * l.u)
+            val top = (cy - h / 2f).coerceIn(2f * l.u, l.screenH - h - 2f * l.u)
+
+            val bg = Paint(bannerBgPaint)
+            bg.alpha = (bannerBgPaint.alpha * a).toInt()
+            c.drawRoundRect(RectF(left, top, left + w, top + h), h / 2f, h / 2f, bg)
+
+            bannerTextPaint.alpha = (255 * a).toInt()
+            drawTextCentered(c, t.text, left + w / 2f, top + h / 2f, bannerTextPaint)
+            bannerTextPaint.alpha = 255
+        }
     }
 
     // ---------------------------------------------------------- spin panel

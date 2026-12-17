@@ -1,22 +1,19 @@
 package com.offlinepool.game
 
 import android.app.Activity
-import android.app.AlertDialog
 import android.content.Intent
 import android.os.Bundle
-import android.view.View
 import android.widget.Button
-import android.widget.TextView
-import android.widget.Toast
 
 /**
  * Two-players setup: 8-ball / 9-ball, who breaks, scoring
- * (Trickshot scoring shown but disabled until the next step).
+ * (Normal or Trickshot — both playable).
  */
 class TwoPlayerSetupActivity : Activity() {
 
     private var variant = 8
     private var breaker = 0          // 1 / 2 / 0 = random
+    private var scoring = GameConfig.SCORING_NORMAL
 
     private val kindButtons = ArrayList<Button>()
     private val breakerButtons = ArrayList<Button>()
@@ -34,20 +31,13 @@ class TwoPlayerSetupActivity : Activity() {
         scoringButtons.add(findViewById(R.id.btnScoreNormal))
         scoringButtons.add(findViewById(R.id.btnScoreTrick))
 
-        // Trickshot scoring is delivered in the next step — visible but disabled
-        val trick = findViewById<Button>(R.id.btnScoreTrick)
-        trick.isEnabled = false
-        trick.alpha = 0.45f
-
-        val trickLabel = findViewById<TextView>(R.id.tvTrickSoon)
-        trickLabel.visibility = View.VISIBLE
-
         kindButtons[0].setOnClickListener { select(kindButtons, 0); variant = 8 }
         kindButtons[1].setOnClickListener { select(kindButtons, 1); variant = 9 }
         breakerButtons[0].setOnClickListener { select(breakerButtons, 0); breaker = 1 }
         breakerButtons[1].setOnClickListener { select(breakerButtons, 1); breaker = 2 }
         breakerButtons[2].setOnClickListener { select(breakerButtons, 2); breaker = 0 }
-        scoringButtons[0].setOnClickListener { select(scoringButtons, 0) }
+        scoringButtons[0].setOnClickListener { select(scoringButtons, 0); scoring = GameConfig.SCORING_NORMAL }
+        scoringButtons[1].setOnClickListener { select(scoringButtons, 1); scoring = GameConfig.SCORING_TRICK }
 
         select(kindButtons, 0)
         select(breakerButtons, 2)
@@ -59,7 +49,7 @@ class TwoPlayerSetupActivity : Activity() {
                     .putExtra(GameActivity.EXTRA_MODE, GameActivity.MODE_TWO)
                     .putExtra(GameActivity.EXTRA_VARIANT, variant)
                     .putExtra(GameActivity.EXTRA_BREAKER, breaker)
-                    .putExtra(GameActivity.EXTRA_SCORING, GameConfig.SCORING_NORMAL)
+                    .putExtra(GameActivity.EXTRA_SCORING, scoring)
             )
             finish()
         }

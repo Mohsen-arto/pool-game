@@ -93,7 +93,7 @@ class InputController(private val world: GameWorld) {
             }
             GameWorld.State.AIMING, GameWorld.State.CHARGING -> {
                 when {
-                    inCircle(l.eyeCx, l.eyeCy, l.eyeR + 10f, x, y) -> world.aimVisible = !world.aimVisible
+                    inCircle(l.eyeCx, l.eyeCy, l.eyeR + 8f, x, y) -> world.aimVisible = !world.aimVisible
                     inSlider(l, x, y) && sliderPointer == -1 -> {
                         sliderPointer = id
                         world.startCharging()
@@ -109,7 +109,7 @@ class InputController(private val world: GameWorld) {
                         fineDownPressed = true
                         nudge(-1)
                     }
-                    inCircle(l.spinCx, l.spinCy, l.spinR + 14f, x, y) -> world.openSpinPanel()
+                    inCircle(l.spinCx, l.spinCy, l.spinR + 10f, x, y) -> world.openSpinPanel()
                     aimPointer == -1 -> {
                         aimPointer = id
                         aimTo(l, x, y)
