@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">بیلیارد آفلاین</string>
+    <string name="menu_title">بیلیارد آفلاین</string>
+    <string name="menu_subtitle">یک حالت بازی را انتخاب کنید</string>
+    <string name="menu_single">یک نفره (زمان‌دار)</string>
+    <string name="menu_two">دو نفره</string>
+    <string name="menu_trick">شوت نمایشی</string>
+    <string name="badge_soon">(به‌زودی)</string>
+    <string name="high_score_fmt">بهترین رکورد شما: %1$s</string>
+    <string name="toast_soon">این حالت به‌زودی اضافه می‌شود!</string>
+    <string name="hint_single">۱۸۰ ثانیه وقت داری — هر توپ ۲۰ ثانیه وقت اضافه می‌دهد!</string>
+</resources>

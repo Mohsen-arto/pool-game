@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="GameTheme" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:windowFullscreen">true</item>
+        <item name="android:windowBackground">#06251C</item>
+        <item name="android:statusBarColor">#041A14</item>
+        <item name="android:navigationBarColor">#041A14</item>
+    </style>
+</resources>
